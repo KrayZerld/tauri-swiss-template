@@ -1,0 +1,54 @@
+use std::sync::Arc;
+
+use serde::Serialize;
+use tauri::{AppHandle, State};
+
+use crate::domain::echo_demo;
+use crate::shell::config::{AppConfig, ConfigStore, ThemeMode};
+use crate::shell::error::{AppError, AppResult};
+
+pub struct AppState {
+    pub config: Arc<ConfigStore>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RuntimeSummary {
+    pub app_name: String,
+    pub version: String,
+    pub config_path: String,
+    pub platform: String,
+}
+
+#[tauri::command]
+pub fn get_app_config(state: State<'_, AppState>) -> AppResult<AppConfig> {
+    Ok(state.config.get())
+}
+
+#[tauri::command]
+pub async fn set_theme(theme: String, state: State<'_, AppState>) -> AppResult<AppConfig> {
+    let mode: ThemeMode = theme.parse()?;
+    let config = state.config.clone();
+    tauri::async_runtime::spawn_blocking(move || config.update(|cfg| cfg.theme = mode))
+        .await
+        .map_err(|err| AppError::Internal(format!("配置写入任务失败: {err}")))?
+}
+
+#[tauri::command]
+pub fn get_runtime_summary(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> AppResult<RuntimeSummary> {
+    let pkg = app.package_info();
+    Ok(RuntimeSummary {
+        app_name: pkg.name.clone(),
+        version: pkg.version.to_string(),
+        config_path: state.config.path().to_string_lossy().to_string(),
+        platform: std::env::consts::OS.to_string(),
+    })
+}
+
+#[tauri::command]
+pub fn ping_demo(message: String) -> AppResult<String> {
+    echo_demo(&message)
+}

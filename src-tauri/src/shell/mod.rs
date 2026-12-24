@@ -1,4 +1,6 @@
+pub mod atomic_json;
 pub mod config;
+pub mod dpapi;
 pub mod error;
 #[cfg(desktop)]
 pub mod taskbar_theme;

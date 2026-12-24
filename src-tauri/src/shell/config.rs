@@ -1,17 +1,14 @@
-use std::fs::{self, File};
-use std::io::Write;
+use std::fs;
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, RwLock};
 
 use serde::{Deserialize, Deserializer, Serialize};
 use tracing::warn;
 
+pub use crate::shell::atomic_json::write_json_atomic;
 use crate::shell::error::{AppError, AppResult};
 use crate::shell::window_geometry::WindowGeometry;
-
-static ATOMIC_SEQ: AtomicU64 = AtomicU64::new(1);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -62,48 +59,68 @@ where
     }
 }
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub fn default_ui_scale() -> f64 {
+    1.0
+}
+
+/// Snap an arbitrary zoom factor to one of the supported lossless WebView presets (`1.0`, `1.1`, `1.2`).
+pub fn sanitize_ui_scale(scale: f64) -> f64 {
+    if !scale.is_finite() {
+        return 1.0;
+    }
+    if scale >= 1.15 {
+        1.2
+    } else if scale >= 1.05 {
+        1.1
+    } else {
+        1.0
+    }
+}
+
+fn deserialize_lenient_ui_scale<'de, D>(deserializer: D) -> Result<f64, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    let value = Option::<serde_json::Value>::deserialize(deserializer)?;
+    match value {
+        None => Ok(default_ui_scale()),
+        Some(serde_json::Value::Number(n)) => {
+            Ok(sanitize_ui_scale(n.as_f64().unwrap_or(default_ui_scale())))
+        }
+        Some(other) => {
+            warn!(
+                ui_scale = %other,
+                "unexpected uiScale value in config.json; falling back to 1.0"
+            );
+            Ok(default_ui_scale())
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AppConfig {
     /// "system" | "light" | "dark"
     #[serde(default, deserialize_with = "deserialize_lenient_theme")]
     pub theme: ThemeMode,
+    /// Native WebView zoom preset (`1.0` | `1.1` | `1.2`)
+    #[serde(
+        default = "default_ui_scale",
+        deserialize_with = "deserialize_lenient_ui_scale"
+    )]
+    pub ui_scale: f64,
     #[serde(default)]
     pub window_geometry: Option<WindowGeometry>,
 }
 
-/// Atomic file write: writes to a sibling temporary file, fsyncs, and renames into place.
-pub fn write_json_atomic<T: Serialize>(path: &Path, value: &T) -> AppResult<()> {
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent)?;
+impl Default for AppConfig {
+    fn default() -> Self {
+        Self {
+            theme: ThemeMode::default(),
+            ui_scale: default_ui_scale(),
+            window_geometry: None,
+        }
     }
-
-    let seq = ATOMIC_SEQ.fetch_add(1, Ordering::Relaxed);
-    let pid = std::process::id();
-    let file_name = path
-        .file_name()
-        .and_then(|n| n.to_str())
-        .unwrap_or("config.json");
-    let tmp_path = path.with_file_name(format!(".{file_name}.{pid}.{seq}.tmp"));
-
-    let payload = serde_json::to_vec_pretty(value)?;
-    let write_res: std::io::Result<()> = (|| {
-        let mut file = File::create(&tmp_path)?;
-        file.write_all(&payload)?;
-        file.sync_all()?;
-        Ok(())
-    })();
-    if let Err(err) = write_res {
-        let _ = fs::remove_file(&tmp_path);
-        return Err(err.into());
-    }
-
-    if let Err(err) = fs::rename(&tmp_path, path) {
-        let _ = fs::remove_file(&tmp_path);
-        return Err(err.into());
-    }
-
-    Ok(())
 }
 
 /// Thread-safe JSON configuration store persisted under Tauri `app_data_dir`.
@@ -397,5 +414,34 @@ mod tests {
             fs::read_to_string(&config_path).expect("read original corrupt config"),
             corrupt_raw
         );
+    }
+
+    #[test]
+    fn sanitizes_ui_scale_to_supported_presets() {
+        assert_eq!(sanitize_ui_scale(f64::NAN), 1.0);
+        assert_eq!(sanitize_ui_scale(0.5), 1.0);
+        assert_eq!(sanitize_ui_scale(1.0), 1.0);
+        assert_eq!(sanitize_ui_scale(1.08), 1.1);
+        assert_eq!(sanitize_ui_scale(1.1), 1.1);
+        assert_eq!(sanitize_ui_scale(1.18), 1.2);
+        assert_eq!(sanitize_ui_scale(2.5), 1.2);
+    }
+
+    #[test]
+    fn deserializes_missing_null_and_invalid_ui_scale_leniently() {
+        let missing: AppConfig = serde_json::from_str(r#"{"theme":"dark"}"#).expect("missing");
+        assert_eq!(missing.ui_scale, 1.0);
+
+        let null_val: AppConfig =
+            serde_json::from_str(r#"{"theme":"dark","uiScale":null}"#).expect("null");
+        assert_eq!(null_val.ui_scale, 1.0);
+
+        let bad_type: AppConfig =
+            serde_json::from_str(r#"{"theme":"dark","uiScale":"big"}"#).expect("string");
+        assert_eq!(bad_type.ui_scale, 1.0);
+
+        let snapped: AppConfig =
+            serde_json::from_str(r#"{"theme":"dark","uiScale":1.19}"#).expect("snapped");
+        assert_eq!(snapped.ui_scale, 1.2);
     }
 }

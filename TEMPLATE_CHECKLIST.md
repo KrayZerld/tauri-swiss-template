@@ -6,7 +6,7 @@
 
 ## 1. 确定产品身份卡（先查重，避免撞号撞色）
 
-查阅 `C:\Users\Kray7erld\.gemini\config\skills\tauri-v2-ui-design\SKILL.md` 已分配编号与信号色：
+查阅 `C:\Users\Kray7erld\.agents\skills\tauri-v2-ui-design\SKILL.md` 已分配编号与信号色：
 
 - **产品名称**：`4字母 + 2位唯一编号`（例如 `Nova05`）
 - **顶栏锁标**：`NOVA / 05`
@@ -44,11 +44,11 @@
 
 ```powershell
 # 1. 生成主图标 PNG 与双态无框托盘图（务必带 -STA）
-powershell -STA -ExecutionPolicy Bypass -File "C:\Users\Kray7erld\.gemini\config\skills\tauri-v2-ui-design\scripts\generate_suite_icons.ps1" `
+powershell -STA -ExecutionPolicy Bypass -File "C:\Users\Kray7erld\.agents\skills\tauri-v2-ui-design\scripts\generate_suite_icons.ps1" `
   -Number "XX" -DotHex "#YOURHEX" -OutDir ".\src-tauri\icons" -TmpDir ".\tmp_icons" -WithTray
 
 # 2. 打包多尺寸 icon.ico 并清理临时目录
-node "C:\Users\Kray7erld\.gemini\config\skills\tauri-v2-ui-design\scripts\pack_icons.mjs" `
+node "C:\Users\Kray7erld\.agents\skills\tauri-v2-ui-design\scripts\pack_icons.mjs" `
   --src ".\tmp_icons" --out ".\src-tauri\icons"
 Remove-Item -Recurse -Force ".\tmp_icons"
 ```
@@ -69,6 +69,18 @@ Remove-Item -Recurse -Force ".\tmp_icons"
 ### 情况 B：需要文件对话框、便携同目录配置或其他 Tauri 插件
 - [ ] 按需安装插件（例如 `@tauri-apps/plugin-dialog` + `tauri-plugin-dialog`），并在 `src-tauri/capabilities/default.json` 中显式追加最小权限
 - [ ] 若项目要求配置文件紧跟便携 `.exe` 同目录（如 Glyp14），只需在 `lib.rs` 中把传给 `ConfigStore::load_from_dir(...)` 的路径由 `app_data_dir` 替换为 `<exe_dir>` 即可
+- [ ] 若需要本地敏感凭据加密存储（如 Cookie / Refresh Token），直接复用 `src-tauri/src/shell/dpapi.rs` 的 `protect` / `unprotect`（Windows 零依赖 DPAPI，拒绝明文落盘）；不需要时删除 `src-tauri/src/shell/dpapi.rs`，并同步移除 `src-tauri/src/shell/mod.rs` 中的 `pub mod dpapi;` 声明
+
+### 情况 C：暗房多频道画廊模式（Darkroom Gallery，如 Aria01 / Lumi33）
+- [ ] 在 `src/app.meta.ts` 中将 `surfacePreset` 设为 `"darkroom"`，并在 `index.html` 中设为 `<html lang="zh-CN" data-theme="dark" data-surface="darkroom">`
+- [ ] 顶栏直接使用 `src/shell` 内置的 `ChannelMasthead`（`BrandLockup` + 前进/后退 + 编号频道导航 + `rightSlot` + `WindowControls`；默认克制 `--swiss-ink` 激活底线，可按需开启 `accentIndicator`），搭配 `channelHistory` 与 `useGlobalShortcuts`
+- [ ] 独立关于页直接使用 `ColophonPage`（替换 `ColophonModal`），各频道页眉复用 `PageHeader`，设置页复用 `SwissSwitch`、`SwissSelect`、`UI_SCALE_OPTIONS` 与 `formatBytes` / `calcUsagePct`
+- [ ] 长列表可直接使用零依赖 `computeVirtualWindow`，抽屉/浮层退场动画可复用 `useAnimatedPresence`
+- [ ] 浮层磨砂与暗房画廊表面原语（`--swiss-float-bg` / `--swiss-float-blur`、`.swiss-cover-frame`、`.swiss-darkroom-card`、`.swiss-scroll-fade-y`）已内置于 `tokens.css`，无需修改 `src/shell/` 组件源码
+
+### 情况 D：GitHub Actions CI 与 Windows x64 便携版自动发布
+- [ ] `.github/workflows/ci.yml`（前端 `type-check`/`test`/`build` + Windows Rust `fmt`/`clippy`/`test`）与 `.github/workflows/release-windows.yml` 已内置，均自动从 `tauri.conf.json` 与 `Cargo.toml` 读取产品名和二进制名，无需硬编码修改
+- [ ] 发布新版本时同步 `package.json` / `src-tauri/tauri.conf.json` / `src-tauri/Cargo.toml` 三处版本号，运行 `cargo check --manifest-path src-tauri/Cargo.toml` 同步更新 `src-tauri/Cargo.lock`（CI 使用 `--locked`），在 `README.md` 补上对应 `* **vX.Y.Z**` 变更日志，提交后推送 `vX.Y.Z` tag 即可自动完成编译、PE/内嵌前端校验、ZIP 打包、`SHA256SUMS.txt` 校验与 GitHub Release 发布
 
 ---
 

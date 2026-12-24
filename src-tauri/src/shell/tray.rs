@@ -7,7 +7,7 @@ use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent}
 use tauri::{AppHandle, Manager, WebviewWindow, WebviewWindowBuilder, WindowEvent};
 use tracing::{error, warn};
 
-use crate::shell::config::ConfigStore;
+use crate::shell::config::{sanitize_ui_scale, ConfigStore};
 use crate::shell::taskbar_theme::{is_light_taskbar, watch_taskbar_theme};
 use crate::shell::window_geometry::{
     capture_window_geometry, merge_window_geometry, restore_window_geometry, WindowGeometry,
@@ -273,6 +273,12 @@ pub fn ensure_main_window(
             lifecycle.clear_headless_destroy();
             if let Some(geom) = lifecycle.latest_geometry(&config_store) {
                 restore_window_geometry(&window, &geom, min_width, min_height);
+            }
+            let zoom = sanitize_ui_scale(config_store.get().ui_scale);
+            if (zoom - 1.0).abs() > f64::EPSILON {
+                if let Err(err) = window.set_zoom(zoom) {
+                    tracing::warn!(%err, zoom, "failed to restore UI scale");
+                }
             }
             attach_headless_close_handler(&window, lifecycle, config_store, min_width, min_height);
             let _ = window.show();

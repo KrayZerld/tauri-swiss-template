@@ -1,7 +1,8 @@
-import type { ThemeMode } from "../shell";
+import type { ThemeMode, UiScale } from "../shell";
 
 export interface AppConfig {
   theme: ThemeMode;
+  uiScale?: UiScale;
 }
 
 export interface RuntimeSummary {

@@ -4,7 +4,19 @@ import {
   groupCommandItems,
   type CommandPaletteItem,
 } from "../../components/CommandPalette";
+import {
+  canGoChannelBack,
+  canGoChannelForward,
+  createChannelHistory,
+  currentChannel,
+  goChannelBack,
+  goChannelForward,
+  pushChannel,
+} from "../channelHistory";
 import { copyToClipboard } from "../clipboard";
+import { calcUsagePct, formatBytes } from "../format";
+import { sanitizeUiScale } from "../uiScale";
+import { computeVirtualWindow } from "../virtualWindow";
 import {
   BASE_OVERLAY_Z_INDEX,
   ensureOverlayFocusTracker,
@@ -465,5 +477,160 @@ describe("shell/clipboard", () => {
         delete (globalThis as { document?: unknown }).document;
       }
     }
+  });
+});
+
+describe("shell/format", () => {
+  it("formats byte sizes cleanly", () => {
+    expect(formatBytes(0)).toBe("0 B");
+    expect(formatBytes(-10)).toBe("0 B");
+    expect(formatBytes(512)).toBe("512 B");
+    expect(formatBytes(1024)).toBe("1.0 KB");
+    expect(formatBytes(150 * 1024 * 1024)).toBe("150 MB");
+    expect(formatBytes(2.5 * 1024 * 1024 * 1024)).toBe("2.5 GB");
+  });
+
+  it("clamps usage percentage safely", () => {
+    expect(calcUsagePct(0, 100)).toBe(0);
+    expect(calcUsagePct(50, 0)).toBe(0);
+    expect(calcUsagePct(75, 100)).toBe(75);
+    expect(calcUsagePct(250, 100)).toBe(100);
+  });
+});
+
+describe("shell/channelHistory", () => {
+  it("tracks back/forward navigation, deduplicates consecutive pushes, and truncates forward stack", () => {
+    let h = createChannelHistory("calendar");
+    expect(currentChannel(h)).toBe("calendar");
+    expect(canGoChannelBack(h)).toBe(false);
+    expect(canGoChannelForward(h)).toBe(false);
+
+    // Consecutive duplicate is a no-op
+    const same = pushChannel(h, "calendar");
+    expect(same).toBe(h);
+
+    h = pushChannel(h, "completion");
+    h = pushChannel(h, "idle");
+    expect(currentChannel(h)).toBe("idle");
+    expect(canGoChannelBack(h)).toBe(true);
+    expect(canGoChannelForward(h)).toBe(false);
+
+    h = goChannelBack(h);
+    expect(currentChannel(h)).toBe("completion");
+    expect(canGoChannelForward(h)).toBe(true);
+
+    // Pushing from middle truncates forward history
+    h = pushChannel(h, "settings");
+    expect(currentChannel(h)).toBe("settings");
+    expect(canGoChannelForward(h)).toBe(false);
+
+    h = goChannelBack(h);
+    expect(currentChannel(h)).toBe("completion");
+    h = goChannelForward(h);
+    expect(currentChannel(h)).toBe("settings");
+  });
+
+  it("respects maxEntries cap", () => {
+    let h = createChannelHistory("a");
+    h = pushChannel(h, "b", Object.is, 3);
+    h = pushChannel(h, "c", Object.is, 3);
+    h = pushChannel(h, "d", Object.is, 3);
+    expect(h.entries).toEqual(["b", "c", "d"]);
+    expect(currentChannel(h)).toBe("d");
+  });
+});
+
+describe("shell/virtualWindow", () => {
+  it("disables virtualization below threshold or when empty", () => {
+    expect(
+      computeVirtualWindow({
+        itemCount: 0,
+        rowHeight: 40,
+        overscan: 4,
+        visibleTop: 0,
+        viewportHeight: 400,
+        threshold: 50,
+      })
+    ).toEqual({
+      virtualized: false,
+      startIndex: 0,
+      endIndex: 0,
+      topPadPx: 0,
+      bottomPadPx: 0,
+    });
+
+    expect(
+      computeVirtualWindow({
+        itemCount: 30,
+        rowHeight: 40,
+        overscan: 4,
+        visibleTop: 200,
+        viewportHeight: 400,
+        threshold: 50,
+      })
+    ).toEqual({
+      virtualized: false,
+      startIndex: 0,
+      endIndex: 30,
+      topPadPx: 0,
+      bottomPadPx: 0,
+    });
+  });
+
+  it("computes clamped window indices and padding above threshold", () => {
+    const res = computeVirtualWindow({
+      itemCount: 200,
+      rowHeight: 40,
+      overscan: 3,
+      visibleTop: 800,
+      viewportHeight: 400,
+      threshold: 50,
+    });
+    expect(res).toEqual({
+      virtualized: true,
+      startIndex: 17,
+      endIndex: 33,
+      topPadPx: 680,
+      bottomPadPx: 6680,
+    });
+  });
+
+  it("clamps stale scrollTop after list shrinks and sanitizes NaN / negative overscan", () => {
+    const shrunk = computeVirtualWindow({
+      itemCount: 100,
+      rowHeight: 40,
+      overscan: -5,
+      visibleTop: 10000,
+      viewportHeight: 400,
+      threshold: 50,
+    });
+    expect(shrunk.virtualized).toBe(true);
+    expect(shrunk.startIndex).toBe(90);
+    expect(shrunk.endIndex).toBe(100);
+    expect(shrunk.bottomPadPx).toBe(0);
+
+    const nanInput = computeVirtualWindow({
+      itemCount: 100,
+      rowHeight: 40,
+      overscan: Number.NaN,
+      visibleTop: Number.NaN,
+      viewportHeight: Number.NaN,
+      threshold: 50,
+    });
+    expect(nanInput.virtualized).toBe(true);
+    expect(nanInput.startIndex).toBe(0);
+    expect(nanInput.endIndex).toBe(15);
+  });
+});
+
+describe("shell/uiScale", () => {
+  it("snaps arbitrary numbers to supported presets", () => {
+    expect(sanitizeUiScale(undefined)).toBe(1);
+    expect(sanitizeUiScale(Number.NaN)).toBe(1);
+    expect(sanitizeUiScale(0.5)).toBe(1);
+    expect(sanitizeUiScale(1)).toBe(1);
+    expect(sanitizeUiScale(1.08)).toBe(1.1);
+    expect(sanitizeUiScale(1.18)).toBe(1.2);
+    expect(sanitizeUiScale(2.5)).toBe(1.2);
   });
 });

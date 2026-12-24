@@ -12,6 +12,8 @@ use tauri::RunEvent;
 use tracing_subscriber::EnvFilter;
 
 use crate::commands::AppState;
+#[cfg(desktop)]
+use crate::shell::config::sanitize_ui_scale;
 use crate::shell::config::ConfigStore;
 #[cfg(desktop)]
 use crate::shell::tray::{
@@ -114,8 +116,15 @@ pub fn run() {
                 }
                 let (min_width, min_height) = main_window_min_size(app.handle());
                 if let Some(window) = app.get_webview_window(MAIN_WINDOW_LABEL) {
-                    if let Some(geom) = config.get().window_geometry {
+                    let initial_cfg = config.get();
+                    if let Some(geom) = initial_cfg.window_geometry {
                         restore_window_geometry(&window, &geom, min_width, min_height);
+                    }
+                    let zoom = sanitize_ui_scale(initial_cfg.ui_scale);
+                    if (zoom - 1.0).abs() > f64::EPSILON {
+                        if let Err(err) = window.set_zoom(zoom) {
+                            tracing::warn!(%err, zoom, "failed to restore UI scale");
+                        }
                     }
                     attach_headless_close_handler(
                         &window,
@@ -146,6 +155,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             commands::get_app_config,
             commands::set_theme,
+            commands::set_ui_scale,
             commands::get_runtime_summary,
             commands::ping_demo,
         ])

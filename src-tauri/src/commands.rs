@@ -1,10 +1,12 @@
 use std::sync::Arc;
 
 use serde::Serialize;
+#[cfg(desktop)]
+use tauri::Manager;
 use tauri::{AppHandle, State};
 
 use crate::domain::echo_demo;
-use crate::shell::config::{AppConfig, ConfigStore, ThemeMode};
+use crate::shell::config::{sanitize_ui_scale, AppConfig, ConfigStore, ThemeMode};
 use crate::shell::error::{AppError, AppResult};
 
 pub struct AppState {
@@ -32,6 +34,42 @@ pub async fn set_theme(theme: String, state: State<'_, AppState>) -> AppResult<A
     tauri::async_runtime::spawn_blocking(move || config.update(|cfg| cfg.theme = mode))
         .await
         .map_err(|err| AppError::Internal(format!("配置写入任务失败: {err}")))?
+}
+
+#[tauri::command]
+pub async fn set_ui_scale(
+    scale: f64,
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> AppResult<AppConfig> {
+    let sanitized = sanitize_ui_scale(scale);
+    let config = state.config.clone();
+    let updated =
+        tauri::async_runtime::spawn_blocking(move || config.update(|cfg| cfg.ui_scale = sanitized))
+            .await
+            .map_err(|err| AppError::Internal(format!("配置写入任务失败: {err}")))??;
+
+    #[cfg(desktop)]
+    {
+        let app_for_main = app.clone();
+        let config_for_main = state.config.clone();
+        app.run_on_main_thread(move || {
+            let latest = sanitize_ui_scale(config_for_main.get().ui_scale);
+            if let Some(window) =
+                app_for_main.get_webview_window(crate::shell::tray::MAIN_WINDOW_LABEL)
+            {
+                if let Err(err) = window.set_zoom(latest) {
+                    tracing::warn!(%err, zoom = latest, "failed to apply UI scale");
+                }
+            }
+        })
+        .map_err(|err| AppError::Internal(format!("主线程应用界面缩放失败: {err}")))?;
+    }
+
+    #[cfg(not(desktop))]
+    let _ = app;
+
+    Ok(updated)
 }
 
 #[tauri::command]

@@ -1,8 +1,17 @@
 export { BrandLockup, type BrandLockupProps } from "./components/BrandLockup";
 export {
+  ChannelMasthead,
+  type ChannelItem,
+  type ChannelMastheadProps,
+} from "./components/ChannelMasthead";
+export {
   ColophonModal,
   type ColophonModalProps,
 } from "./components/ColophonModal";
+export {
+  ColophonPage,
+  type ColophonPageProps,
+} from "./components/ColophonPage";
 export {
   CommandPalette,
   filterCommandItems,
@@ -12,6 +21,13 @@ export {
   type GroupedCommandEntry,
 } from "./components/CommandPalette";
 export { ModalShell, type ModalShellProps } from "./components/ModalShell";
+export { PageHeader, type PageHeaderProps } from "./components/PageHeader";
+export {
+  SwissSelect,
+  type SwissSelectOption,
+  type SwissSelectProps,
+} from "./components/SwissSelect";
+export { SwissSwitch, type SwissSwitchProps } from "./components/SwissSwitch";
 export {
   ThemeToggleButton,
   type ThemeToggleButtonProps,
@@ -26,7 +42,18 @@ export {
   type WindowControlsProps,
 } from "./components/WindowControls";
 
+export {
+  canGoChannelBack,
+  canGoChannelForward,
+  createChannelHistory,
+  currentChannel,
+  goChannelBack,
+  goChannelForward,
+  pushChannel,
+  type ChannelHistoryState,
+} from "./lib/channelHistory";
 export { copyToClipboard } from "./lib/clipboard";
+export { calcUsagePct, formatBytes } from "./lib/format";
 export {
   BASE_OVERLAY_Z_INDEX,
   MAX_OVERLAY_Z_INDEX,
@@ -64,7 +91,22 @@ export {
   type ToastItem,
   type ToastKind,
 } from "./lib/useToastStore";
+export {
+  UI_SCALE_OPTIONS,
+  sanitizeUiScale,
+  type UiScale,
+} from "./lib/uiScale";
+export { useAnimatedPresence } from "./lib/useAnimatedPresence";
+export {
+  useGlobalShortcuts,
+  type GlobalShortcutHandlers,
+} from "./lib/useGlobalShortcuts";
 export { useNativeTrafficLights } from "./lib/useNativeTrafficLights";
+export {
+  computeVirtualWindow,
+  type VirtualWindowInput,
+  type VirtualWindowResult,
+} from "./lib/virtualWindow";
 export {
   DEFAULT_NO_DRAG_SELECTOR,
   useWindowDrag,

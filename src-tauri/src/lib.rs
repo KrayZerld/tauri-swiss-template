@@ -25,6 +25,15 @@ use crate::shell::tray::{
 use crate::shell::window_geometry::restore_window_geometry;
 
 #[cfg(desktop)]
+fn has_silent_flag_os<I, S>(args: I) -> bool
+where
+    I: IntoIterator<Item = S>,
+    S: AsRef<std::ffi::OsStr>,
+{
+    args.into_iter().any(|arg| arg.as_ref() == "--silent")
+}
+
+#[cfg(desktop)]
 const TRAY_SPEC: TraySpec = TraySpec {
     tray_id: "demo00-tray",
     tooltip: "Demo00 — 后台运行中",
@@ -77,8 +86,15 @@ pub fn run() {
     let lifecycle_for_single_instance = lifecycle.clone();
 
     #[cfg(desktop)]
+    let silent_launch = has_silent_flag_os(std::env::args_os());
+
+    #[cfg(desktop)]
     let builder = tauri::Builder::default().plugin(tauri_plugin_single_instance::init(
-        move |app, _args, _cwd| {
+        move |app, args, _cwd| {
+            // Do not steal focus or pop up the window when a secondary launch carries `--silent`.
+            if has_silent_flag_os(args) {
+                return;
+            }
             let app_for_main = app.clone();
             let lifecycle = lifecycle_for_single_instance.clone();
             let _ = app.run_on_main_thread(move || {
@@ -133,8 +149,10 @@ pub fn run() {
                         min_width,
                         min_height,
                     );
-                    let _ = window.show();
-                    let _ = window.set_focus();
+                    if !silent_launch {
+                        let _ = window.show();
+                        let _ = window.set_focus();
+                    }
                 }
 
                 let watcher = setup_tray(

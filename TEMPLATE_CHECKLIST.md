@@ -19,7 +19,7 @@
 ## 2. 配置文件与身份信息替换
 
 - [ ] **`src/app.meta.ts`**：修改 `name`、`brandWord`、`code`、`subtitle`、`surfacePreset`
-- [ ] **`src/shell/styles/tokens.css`**：替换 `:root` 与 `:root[data-theme="dark"]` 顶部的 `--brand-signal`、`--swiss-accent`、`--swiss-accent-ink`、`--swiss-accent-soft`、`--swiss-accent-border`
+- [ ] **`src/shell/styles/tokens.css`**：替换 `:root` 与 `:root[data-theme="dark"]` 顶部的 `--brand-signal`、`--swiss-accent`、`--swiss-accent-fill`（若深色高亮文字色直接作按钮底色对比度不足时单独调暗）、`--swiss-accent-ink`、`--swiss-accent-soft`、`--swiss-accent-border`
 - [ ] **`index.html`**：将 `<title>Demo00</title>` 改为新项目名；若为 `"darkroom"` 模式，将 `<html data-theme="light">` 改为 `data-theme="dark" data-surface="darkroom"`
 - [ ] **`package.json`**：将 `"name": "demo00"` 改为小写新项目名（如 `"nova05"`），确认 `"version": "0.1.0"`
 - [ ] **`vite.config.ts`**：将 `server.port` 改为 `14XX`，`server.hmr.port` 改为 `14XX + 1`
@@ -81,6 +81,18 @@ Remove-Item -Recurse -Force ".\tmp_icons"
 ### 情况 D：GitHub Actions CI 与 Windows x64 便携版自动发布
 - [ ] `.github/workflows/ci.yml`（前端 `type-check`/`test`/`build` + Windows Rust `fmt`/`clippy`/`test`）与 `.github/workflows/release-windows.yml` 已内置，均自动从 `tauri.conf.json` 与 `Cargo.toml` 读取产品名和二进制名，无需硬编码修改
 - [ ] 发布新版本时同步 `package.json` / `src-tauri/tauri.conf.json` / `src-tauri/Cargo.toml` 三处版本号，运行 `cargo check --manifest-path src-tauri/Cargo.toml` 同步更新 `src-tauri/Cargo.lock`（CI 使用 `--locked`），在 `README.md` 补上对应 `* **vX.Y.Z**` 变更日志，提交后推送 `vX.Y.Z` tag 即可自动完成编译、PE/内嵌前端校验、ZIP 打包、`SHA256SUMS.txt` 校验与 GitHub Release 发布
+
+### 情况 E：按需开启 Cargo 可选能力（`update-check` / `autostart`）
+- [ ] **手动检查 GitHub Release 更新（`--features update-check`）**：
+  - 在 `src-tauri/Cargo.toml` 将 `default = ["update-check"]` 启用（默认关闭，离线轻量工具零网络栈成本）。
+  - 复用 `shell::update_check::{ReleaseRepo, check_app_update, check_app_update_with_client, open_allowed_release_url}`（内置 `semver` 严格比较、256 KiB 响应体上限、官方 Release 页面 URL 白名单、Windows `ShellExecuteW`）；需要自定义代理策略的应用（如 Tide07）调用 `check_app_update_with_client`。
+  - 前端设置页复用 `ReleaseUpdateRow`、`toUpdateState` 与 `useAppVersion`；设置页分段枚举（主题/行高/缩放）复用 `SwissRadioGroup`。
+- [ ] **Windows 用户级静默开机自启（`--features autostart`）**：
+  - 仅适用于**带托盘常驻能力**的应用（已裁剪托盘的应用禁止启用静默自启，避免产生不可恢复后台实例）。
+  - 启用 `default = ["autostart"]`，复用 `shell::autostart::{AutostartConfig, get_autostart_status, set_autostart_enabled}`；`lib.rs` 已内置首次启动与二次实例 `--silent` 不抢焦生命周期。
+- [ ] **特殊系统能力参考（默认不编入模板）**：
+  - 需在当前 Windows 会话内进行额外原生互斥锁拦截双开的应用参考 `Tide07/src-tauri/src/domain/single_instance.rs`（`Local\` 会话作用域；常规应用直接使用内置 `tauri-plugin-single-instance`）。
+  - 需解决 Windows 便携版 SMTC/通知中心身份图标的应用参考 `Aria01/src-tauri/src/shell/app_identity.rs`。
 
 ---
 

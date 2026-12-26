@@ -15,6 +15,9 @@ pub enum AppError {
     #[error("JSON 序列化错误: {0}")]
     Json(#[from] serde_json::Error),
 
+    #[error("网络请求失败: {0}")]
+    Network(String),
+
     #[error("内部状态错误: {0}")]
     Internal(String),
 }
@@ -32,6 +35,7 @@ impl AppError {
             AppError::NotFound(_) => "NOT_FOUND",
             AppError::Io(_) => "IO_ERROR",
             AppError::Json(_) => "JSON_ERROR",
+            AppError::Network(_) => "NETWORK_ERROR",
             AppError::Internal(_) => "INTERNAL_ERROR",
         }
     }

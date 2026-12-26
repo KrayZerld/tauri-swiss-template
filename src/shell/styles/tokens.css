@@ -17,6 +17,7 @@
   /* Product Brand Identity (replace per project in TEMPLATE_CHECKLIST.md) */
   --brand-signal: #2563eb;
   --swiss-accent: #1d4ed8;
+  --swiss-accent-fill: var(--swiss-accent);
   --swiss-accent-ink: #fcfcfb;
   --swiss-accent-soft: rgba(37, 99, 235, 0.09);
   --swiss-accent-border: rgba(29, 78, 216, 0.36);
@@ -64,6 +65,7 @@
   color-scheme: dark;
 
   --swiss-accent: #60a5fa;
+  --swiss-accent-fill: var(--swiss-accent);
   --swiss-accent-ink: #0f1012;
   --swiss-accent-soft: rgba(96, 165, 250, 0.15);
   --swiss-accent-border: rgba(96, 165, 250, 0.42);
@@ -231,9 +233,9 @@
   }
 
   .swiss-btn-primary {
-    background-color: var(--swiss-accent);
+    background-color: var(--swiss-accent-fill, var(--swiss-accent));
     color: var(--swiss-accent-ink);
-    border: 1px solid color-mix(in srgb, var(--swiss-accent) 84%, #000000);
+    border: 1px solid color-mix(in srgb, var(--swiss-accent-fill, var(--swiss-accent)) 84%, #000000);
     border-radius: var(--radius-control);
     transition: filter 130ms ease, transform 100ms ease, opacity 130ms ease;
   }

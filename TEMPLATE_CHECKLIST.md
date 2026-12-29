@@ -68,7 +68,9 @@ Remove-Item -Recurse -Force ".\tmp_icons"
 
 ### 情况 B：需要文件对话框、便携同目录配置或其他 Tauri 插件
 - [ ] 按需安装插件（例如 `@tauri-apps/plugin-dialog` + `tauri-plugin-dialog`），并在 `src-tauri/capabilities/default.json` 中显式追加最小权限
-- [ ] 若项目要求配置文件紧跟便携 `.exe` 同目录（如 Glyp14），只需在 `lib.rs` 中把传给 `ConfigStore::load_from_dir(...)` 的路径由 `app_data_dir` 替换为 `<exe_dir>` 即可
+- [ ] 若项目要求配置文件与 WebView2 缓存紧跟便携 `.exe` 同目录（如 Tide07），将 `ConfigStore::load_from_dir(...)` 路径改为 `<exe_dir>/data`，并在 `setup_tray` / `ensure_main_window` 中传入 `Some(webview2_data_dir)`，确保托盘 headless 重建窗口后不丢失便携缓存目录
+- [ ] 若需要本地滚动日志文件，直接复用 `src-tauri/src/shell/file_log.rs` 的 `RotatingFileWriter::open(path, LOG_MAX_BYTES, LOG_MAX_FILES)` 挂载到 `tracing_subscriber::fmt().with_writer(...)`，并在退出阶段调用 `shutdown()` 刷盘；不需要时可保持未挂载或删去该文件
+- [ ] 若需要支持命令行/文件关联双开传参，直接复用 `src-tauri/src/shell/open_files.rs` 的 `PendingOpenFiles::new(is_allowed_ext)`，在 `single_instance` 回调中 `enqueue(args, cwd)`，前端就绪后通过 command 调用 `take()` 消费
 - [ ] 若需要本地敏感凭据加密存储（如 Cookie / Refresh Token），直接复用 `src-tauri/src/shell/dpapi.rs` 的 `protect` / `unprotect`（Windows 零依赖 DPAPI，拒绝明文落盘）；不需要时删除 `src-tauri/src/shell/dpapi.rs`，并同步移除 `src-tauri/src/shell/mod.rs` 中的 `pub mod dpapi;` 声明
 
 ### 情况 C：暗房多频道画廊模式（Darkroom Gallery，如 Aria01 / Lumi33）

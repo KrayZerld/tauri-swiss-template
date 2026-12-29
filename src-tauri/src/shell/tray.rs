@@ -1,3 +1,4 @@
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -239,6 +240,7 @@ pub fn ensure_main_window(
     app: &AppHandle,
     lifecycle: Arc<TrayLifecycle>,
     config_store: Arc<ConfigStore>,
+    webview2_data_dir: Option<PathBuf>,
 ) {
     if lifecycle.is_quitting() {
         return;
@@ -268,7 +270,13 @@ pub fn ensure_main_window(
     lifecycle.clear_geometry();
 
     let (min_width, min_height) = main_window_min_size(app);
-    match WebviewWindowBuilder::from_config(app, &win_cfg).and_then(|b| b.visible(false).build()) {
+    let build_result = WebviewWindowBuilder::from_config(app, &win_cfg).and_then(|mut b| {
+        if let Some(dir) = webview2_data_dir {
+            b = b.data_directory(dir);
+        }
+        b.visible(false).build()
+    });
+    match build_result {
         Ok(window) => {
             lifecycle.clear_headless_destroy();
             if let Some(geom) = lifecycle.latest_geometry(&config_store) {
@@ -295,6 +303,7 @@ pub fn setup_tray(
     spec: TraySpec,
     lifecycle: Arc<TrayLifecycle>,
     config_store: Arc<ConfigStore>,
+    webview2_data_dir: Option<PathBuf>,
 ) -> tauri::Result<TaskbarThemeWatcher> {
     let open_item = MenuItem::with_id(app, MENU_OPEN_ID, spec.open_label, true, None::<&str>)?;
     let quit_item = MenuItem::with_id(app, MENU_QUIT_ID, spec.quit_label, true, None::<&str>)?;
@@ -318,14 +327,21 @@ pub fn setup_tray(
 
     let lifecycle_menu = lifecycle.clone();
     let cfg_menu = config_store.clone();
+    let data_dir_menu = webview2_data_dir.clone();
 
     let lifecycle_click = lifecycle.clone();
     let cfg_click = config_store.clone();
+    let data_dir_click = webview2_data_dir;
 
     tray_builder
         .on_menu_event(move |app, event| match event.id().as_ref() {
             MENU_OPEN_ID => {
-                ensure_main_window(app, lifecycle_menu.clone(), cfg_menu.clone());
+                ensure_main_window(
+                    app,
+                    lifecycle_menu.clone(),
+                    cfg_menu.clone(),
+                    data_dir_menu.clone(),
+                );
             }
             MENU_QUIT_ID => {
                 lifecycle_menu.mark_quitting();
@@ -345,6 +361,7 @@ pub fn setup_tray(
                     tray.app_handle(),
                     lifecycle_click.clone(),
                     cfg_click.clone(),
+                    data_dir_click.clone(),
                 );
             }
         })

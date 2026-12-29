@@ -99,7 +99,7 @@ pub fn run() {
             let lifecycle = lifecycle_for_single_instance.clone();
             let _ = app.run_on_main_thread(move || {
                 if let Some(state) = app_for_main.try_state::<AppState>() {
-                    ensure_main_window(&app_for_main, lifecycle, state.config.clone());
+                    ensure_main_window(&app_for_main, lifecycle, state.config.clone(), None);
                 }
             });
         },
@@ -160,6 +160,7 @@ pub fn run() {
                     TRAY_SPEC.clone(),
                     lifecycle_for_setup.clone(),
                     config,
+                    None,
                 )
                 .unwrap_or_else(|err| {
                     lifecycle_for_setup.finish_writes();
@@ -192,6 +193,7 @@ pub fn run() {
                         _app_handle,
                         lifecycle_for_run.clone(),
                         state.config.clone(),
+                        None,
                     );
                 }
             }

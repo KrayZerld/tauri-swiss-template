@@ -3,7 +3,7 @@ name = "demo00"
 version = "0.1.0"
 description = "Demo00 — Tauri V2 Swiss Minimalist Desktop Template"
 authors = ["KrayZerld & Geminyan & Whispyrm"]
-license = "Apache-2.0"
+license = "GPL-3.0-or-later"
 edition = "2021"
 
 [[bin]]

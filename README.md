@@ -13,7 +13,7 @@
 ```text
 tauri-swiss-template/
 ├── TEMPLATE_CHECKLIST.md          # 新项目实例化逐项检查清单
-├── package.json / vite.config.ts  # React 19 + Tailwind v4 + Vite 6 + Vitest 3 + pnpm 守卫
+├── package.json / vite.config.ts  # React 19 + Tailwind v4 + Vite 6 + Vitest 4 + pnpm 守卫
 ├── src/
 │   ├── app.meta.ts                # [项目身份卡] name / brandWord / code / subtitle / surfacePreset
 │   ├── shell/                     # [固定壳层区] 零业务耦合，跨项目可定向同步
@@ -31,9 +31,11 @@ tauri-swiss-template/
         ├── shell/                 # [固定壳层区]
         │   ├── error.rs           # 统一 { code, message } 错误序列化契约
         │   ├── config.rs          # app_data_dir 原子 JSON 读写与损坏备份
+        │   ├── file_log.rs        # 后台异步轮转文件日志（RotatingFileWriter，对接 tracing_subscriber）
+        │   ├── open_files.rs      # 单实例命令行文件队列（词法规范化、扩展名白名单、有界 FIFO）
         │   ├── window_geometry.rs # 多屏混合 DPI 安全 WindowGeometry 记忆与边界钳制
         │   ├── taskbar_theme.rs   # Windows 任务栏明暗注册表监听（独立 FFI 边界）
-        │   └── tray.rs            # 默认常驻托盘 + Headless 销毁重建
+        │   └── tray.rs            # 默认常驻托盘 + Headless 销毁重建（支持自定义 WebView2 数据目录）
         ├── commands.rs            # [项目业务区] Tauri Commands 导出
         └── domain/                # [项目业务区] 核心 Rust 引擎
 ```
